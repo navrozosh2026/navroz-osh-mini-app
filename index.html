@@ -114,13 +114,21 @@ document.addEventListener("click",function(e){
   var a=e.target.closest("a[data-call]"); if(!a) return;
   e.preventDefault();
   var tel="tel:+998880170601", tg=window.Telegram&&Telegram.WebApp, opened=false;
+  var ios=(tg&&String(tg.platform).toLowerCase()==="ios")||/iPhone|iPad|iPod/i.test(navigator.userAgent);
   pageLeft=false;
   try{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred("light")}catch(_){}
-  /* 1) Telegram's own external-link opener */
+  if(ios){
+    /* iOS Telegram WebView ignores tel: inside the Mini App.
+       Open a normal https page (call.html) in the browser; there tel: works. */
+    var bridge=location.origin+"/call.html";
+    try{ if(tg&&tg.openLink){tg.openLink(bridge);opened=true} }catch(_){}
+    if(!opened){ try{ window.open(bridge,"_blank"); opened=true }catch(_){} }
+    if(!opened) showPhoneFallback();
+    return;
+  }
+  /* Android / desktop */
   try{if(tg&&tg.openLink&&tg.isVersionAtLeast&&tg.isVersionAtLeast("6.4")){tg.openLink(tel);opened=true}}catch(_){}
-  /* 2) Plain navigation if openLink is unavailable */
   if(!opened){try{window.location.href=tel}catch(_){}}
-  /* 3) If the app was not sent to the background, the dialer did not open: show the number */
   setTimeout(function(){if(!pageLeft)showPhoneFallback()},1500);
 });
 </script>
