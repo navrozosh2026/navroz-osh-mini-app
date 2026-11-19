@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#173d2b">
+  <title>Navro‘z Osh Markazi</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root{--green:#173d2b;--green2:#24543b;--gold:#d9b66f;--cream:#f7f4ec;--ink:#20251f;--muted:#777d75}
+    *{box-sizing:border-box} body{margin:0;background:var(--cream);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+    .hero{background:linear-gradient(145deg,#102c20,#24543b);color:white;padding:24px 18px 22px;border-radius:0 0 26px 26px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-size:25px;font-weight:900;letter-spacing:1.5px;color:var(--gold);line-height:1.05}.brand span{display:block;color:white;font-size:14px;letter-spacing:3px;margin-top:6px}
+    .mark{width:54px;height:54px;border:1px solid #d9b66f88;border-radius:50%;display:grid;place-items:center;color:var(--gold);font-size:26px}
+    .hero h1{font-size:24px;line-height:1.15;margin:22px 0 7px}.hero p{color:#e3e9e2;margin:0;font-size:14px;line-height:1.5}
+    .call{display:flex;justify-content:center;align-items:center;gap:9px;text-decoration:none;background:var(--gold);color:#1a3022;font-weight:800;padding:13px 16px;border-radius:14px;margin-top:17px}
+    .wrap{max-width:760px;margin:auto;padding:20px 14px 30px}.section-title{font-size:21px;font-weight:850;margin:4px 2px 13px;color:var(--green)}
+    .chips{display:flex;gap:8px;overflow:auto;padding:0 1px 8px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+    .chip{border:1px solid #d7d9d0;background:#fff;color:#475248;border-radius:999px;padding:10px 15px;white-space:nowrap;font-size:13px;font-weight:700;cursor:pointer}
+    .chip.active{background:var(--green);border-color:var(--green);color:white}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+    .card{background:white;border:1px solid #eeece5;border-radius:17px;overflow:hidden;box-shadow:0 4px 14px #183c2610}
+    .photo{width:100%;aspect-ratio:1.22;object-fit:cover;display:block;background:#e5e0d4}
+    .info{padding:11px 11px 13px}.name{font-size:14px;font-weight:800;line-height:1.3;min-height:36px}.weight{font-size:11px;color:var(--muted);margin-top:4px}.price{font-size:15px;font-weight:900;color:var(--green);margin-top:8px}
+    .empty{padding:25px;text-align:center;color:var(--muted);grid-column:1/-1}
+    .footer{background:var(--green);color:white;text-align:center;padding:24px 16px 30px;margin-top:25px}.footer strong{display:block;color:var(--gold);font-size:19px;letter-spacing:1px}.footer p{font-size:13px;color:#e1e7df;margin:8px 0 0}
+    .footer .call{max-width:300px;margin:16px auto 0}
+    .note{font-size:11px;color:#777d75;text-align:center;margin:13px 4px 0;line-height:1.45}
+    @media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{padding:30px max(24px,calc((100vw - 720px)/2)) 28px}.hero h1{font-size:30px}}
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="top">
+      <div class="brand">NAVRO‘Z<span>OSH MARKAZI</span></div>
+      <div class="mark" aria-hidden="true">✦</div>
+    </div>
+    <h1>Milliy ta’m, samimiy mehmondo‘stlik</h1>
+    <p>Sevimli taomlaringiz bilan tanishing. Menyuni ko‘ring va buyurtma uchun bizga qo‘ng‘iroq qiling.</p>
+    <a class="call" data-call href="tel:+998880170601">☎ &nbsp; +998 88 017 06 01</a>
+  </header>
+
+  <main class="wrap">
+    <div class="section-title">Taomlar menyusi</div>
+    <nav class="chips" id="categories" aria-label="Taom kategoriyalari"></nav>
+    <section class="grid" id="menu" aria-live="polite"></section>
+    <p class="note">Menyu va narxlar namuna sifatida kiritilgan. Ishga tushirishdan oldin Navro‘z Osh Markazining haqiqiy narxlari bilan yangilang.</p>
+  </main>
+
+  <footer class="footer">
+    <strong>NAVRO‘Z OSH MARKAZI</strong>
+    <p>Taomlar haqida ma’lumot va buyurtma uchun</p>
+    <a class="call" data-call href="tel:+998880170601">Qo‘ng‘iroq qilish</a>
+    <p>© Navro‘z Osh Markazi</p>
+  </footer>
+
+<script>
+const dishes = [
+  {cat:"Shashliklar",name:"Jigar kabob",size:"600 g",price:100000,img:"https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Shashliklar",name:"O‘rdakli kabob",size:"700 g",price:55000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Shashliklar",name:"Qo‘y jaz",size:"600 g",price:150000,img:"https://images.unsplash.com/photo-1558030006-450675393462?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Shashliklar",name:"Qiyma kabob",size:"500 g",price:55000,img:"https://images.unsplash.com/photo-1561758033-d89a9ad46330?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Shashliklar",name:"Tovuq kabob",size:"1 kg",price:55000,img:"https://images.unsplash.com/photo-1532634896-26909d0d4b31?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Shashliklar",name:"Tovuq qanot",size:"800 g",price:55000,img:"https://images.unsplash.com/photo-1608039829572-78524f79c4c7?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Borsh",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Frikadelkali sho‘rva",size:"",price:35000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Frikadelkali sho‘rva 0.5",size:"yarim porsiya",price:20000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Mastava",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Mastava 0.5",size:"yarim porsiya",price:20000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Qaymoqli chuchvara",size:"",price:38000,img:"https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Qaynatma sho‘rva",size:"",price:55000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Sho‘rvalar",name:"Solyanka",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Xalim 1+1",size:"",price:60000,img:"https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Vaguri",size:"500 g",price:190000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Assorti",size:"6 kishilik",price:620000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"",price:90000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"2 kishilik",price:196000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"4 kishilik",price:390000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
+  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"6 kishilik",price:588000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"}
+];
+const cats=["Barchasi",...new Set(dishes.map(d=>d.cat))];
+let active="Barchasi";
+const categories=document.getElementById("categories"), menu=document.getElementById("menu");
+const money=n=>new Intl.NumberFormat("uz-UZ").format(n)+" so‘m";
+function render(){
+  categories.innerHTML=cats.map(c=>`<button class="chip ${c===active?"active":""}" data-cat="${c}">${c}</button>`).join("");
+  const list=active==="Barchasi"?dishes:dishes.filter(d=>d.cat===active);
+  menu.innerHTML=list.map(d=>`<article class="card"><img class="photo" src="${d.img}" alt="${d.name}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80'"><div class="info"><div class="name">${d.name}</div><div class="weight">${d.size||"Milliy taom"}</div><div class="price">${money(d.price)}</div></div></article>`).join("");
+}
+categories.addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;active=b.dataset.cat;render()});
+render();
+if(window.Telegram?.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();Telegram.WebApp.setHeaderColor("#173d2b");Telegram.WebApp.setBackgroundColor("#f7f4ec");}
+
+/* Call button: open phone dialer (Telegram Mini App safe) */
+document.addEventListener("click",function(e){
+  var a=e.target.closest("a[data-call]"); if(!a) return;
+  e.preventDefault();
+  var tel="tel:+998880170601", num="+998 88 017 06 01", tg=window.Telegram&&Telegram.WebApp;
+  var p=tg&&tg.platform?String(tg.platform).toLowerCase():"";
+  var mobile=p==="android"||p==="ios"||p==="android_x"||(!p&&/Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+  try{tg&&tg.HapticFeedback&&tg.HapticFeedback.impactOccurred("light")}catch(_){}
+  if(mobile){window.location.href=tel;return;}
+  /* Desktop: no dialer is guaranteed, so try it, then show/copy the number */
+  try{window.location.href=tel}catch(_){}
+  try{navigator.clipboard&&navigator.clipboard.writeText("+998880170601")}catch(_){}
+  setTimeout(function(){
+    var msg="Telefon: "+num;
+    if(tg&&tg.showAlert){try{tg.showAlert(msg);return}catch(_){}}
+    alert(msg);
+  },600);
+});
+</script>
+</body>
+</html>
