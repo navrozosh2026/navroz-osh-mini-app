@@ -10,9 +10,176 @@ module.exports = async function handler(req, res) {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Security-Policy",
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
   if (!password || !url || !key) {
     return res.status(500).send("Configuration missing");
+  }
+
+  const headers = {
+    apikey: key,
+    "Content-Type": "application/json"
+  };
+
+  const table = `${url}/rest/v1/admin_login_attempts`;
+
+  function sign(value) {
+    return crypto.createHmac("sha256", password)
+      .update(value).digest("hex");
+  }
+
+  function equal(a, b) {
+    const hash = v => crypto.createHash("sha256")
+      .update(String(v)).digest();
+    return crypto.timingSafeEqual(hash(a), hash(b));
+  }
+
+  const ip = String(
+    req.headers["x-vercel-forwarded-for"] ||
+    req.headers["x-forwarded-for"] ||
+    req.socket?.remoteAddress ||
+    "unknown"
+  ).split(",")[0].trim();
+
+  const ipHash = sign("ip:" + ip);
+
+  function createSession() {
+    const expires = Date.now() + 30 * 60 * 1000;
+    const nonce = crypto.randomBytes(24).toString("hex");
+    const value = `${expires}.${nonce}`;
+    return `${value}.${sign("session:" + value)}`;
+  }
+
+  function validSession() {
+    const cookie = String(req.headers.cookie || "")
+      .split(";")
+      .map(v => v.trim())
+      .find(v => v.startsWith("navroz_admin="));
+
+    if (!cookie) return false;
+
+    const parts = cookie.slice("navroz_admin=".length).split(".");
+    if (parts.length !== 3) return false;
+
+    const [expires, nonce, signature] = parts;
+
+    if (!/^\d+$/.test(expires) ||
+        Number(expires) <= Date.now()) return false;
+
+    return equal(signature,
+      sign(`session:${expires}.${nonce}`));
+  }
+
+  function setSession() {
+    res.setHeader("Set-Cookie",
+      `navroz_admin=${createSession()}; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=1800`);
+  }
+
+  function clearSession() {
+    res.setHeader("Set-Cookie",
+      "navroz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=0");
+  }
+
+  async function reserveAttempt() {
+    for (let retry = 0; retry < 6; retry++) {
+      const response = await fetch(
+        `${table}?ip_hash=eq.${ipHash}&select=*`,
+        { headers }
+      );
+
+      if (!response.ok) throw new Error("Database error");
+
+      const rows = await response.json();
+      const row = rows[0];
+      const now = Date.now();
+
+      if (row && row.blocked_until &&
+          Date.parse(row.blocked_until) > now) {
+        return false;
+      }
+
+      const expired = !row ||
+        now - Date.parse(row.last_attempt) >= 900000 ||
+        (row.blocked_until &&
+         Date.parse(row.blocked_until) <= now);
+
+      const attempts = expired ? 1 : row.attempts + 1;
+
+      const data = {
+        ip_hash: ipHash,
+        attempts,
+        last_attempt: new Date(now).toISOString(),
+        blocked_until: attempts >= 5
+          ? new Date(now + 900000).toISOString()
+          : null
+      };
+
+      if (!row) {
+        const insert = await fetch(table, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(data)
+        });
+
+        if (insert.ok) return true;
+        if (insert.status === 409) continue;
+        throw new Error("Database error");
+      }
+
+      const update = await fetch(
+        `${table}?ip_hash=eq.${ipHash}&attempts=eq.${row.attempts}&last_attempt=eq.${encodeURIComponent(row.last_attempt)}`,
+        {
+          method: "PATCH",
+          headers: {
+            ...headers,
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify(data)
+        }
+      );
+
+      if (!update.ok) throw new Error("Database error");
+
+      const changed = await update.json();
+      if (changed.length) return true;
+    }
+
+    return false;
+  }
+
+  async function resetAttempts() {
+    const response = await fetch(
+      `${table}?ip_hash=eq.${ipHash}`,
+      { method: "DELETE", headers }
+    );
+
+    if (!response.ok) throw new Error("Database error");
+  }
+
+  async function count(filter = "") {
+    const response = await fetch(
+      `${url}/rest/v1/bot_users?select=telegram_id${filter}`,
+      {
+        method: "HEAD",
+        headers: {
+          apikey: key,
+          Prefer: "count=exact"
+        }
+      }
+    );
+
+    if (!response.ok) throw new Error("Database error");
+
+    const total = response.headers
+      .get("content-range")?.split("/")[1];
+
+    if (!total || !/^\d+$/.test(total)) {
+      throw new Error("Count unavailable");
+    }
+
+    return Number(total);
   }
 
   function page(content) {
@@ -33,13 +200,17 @@ padding:28px;border-radius:18px;margin-bottom:20px}
 .login{max-width:420px;margin:80px auto}
 input,button{width:100%;padding:15px;margin-top:15px;
 border-radius:10px;font-size:16px}
-input{background:#0b1426;color:white;border:1px solid #46546a}
+input{background:#0b1426;color:white;
+border:1px solid #46546a}
 button{background:#e5bd72;color:#111827;border:0;
 font-weight:bold;cursor:pointer}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);
+gap:16px}
 .number{font-size:36px;font-weight:bold;color:#e5bd72}
 .muted{color:#aab7cc}
 .error{color:#ff9292}
+.secure{color:#6ee7a0;font-size:13px}
+a{color:#e5bd72}
 @media(max-width:500px){
 .grid{grid-template-columns:1fr}
 body{padding:14px}
@@ -55,9 +226,13 @@ body{padding:14px}
       <div class="panel login">
         <h1>NAVRO'Z</h1>
         <p>Osh Markazi — Admin panel</p>
-        <form method="POST">
+        <p class="secure">🔒 Himoyalangan kirish</p>
+        <form method="POST" action="/api/admin">
+          <input type="hidden" name="action" value="login">
           <input type="password" name="password"
-          placeholder="Maxfiy parol" required>
+          placeholder="Maxfiy parol"
+          autocomplete="current-password"
+          maxlength="256" required>
           <button type="submit">Kirish</button>
         </form>
         <p class="error">${error}</p>
@@ -65,57 +240,59 @@ body{padding:14px}
     `);
   }
 
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-
-  if (req.method === "GET") {
-    return res.status(200).send(login());
-  }
-
-  if (req.method !== "POST") {
-    return res.status(405).end();
-  }
-
-  const body = typeof req.body === "string"
-    ? Object.fromEntries(new URLSearchParams(req.body))
-    : req.body;
-
-  const entered = typeof body?.password === "string"
-    ? body.password : "";
-
-  const hash = value => crypto
-    .createHash("sha256").update(value).digest();
-
-  if (!crypto.timingSafeEqual(hash(entered), hash(password))) {
-    return res.status(403).send(login("Parol noto'g'ri!"));
-  }
-
-  async function count(filter = "") {
-    const response = await fetch(
-      `${url}/rest/v1/bot_users?select=telegram_id${filter}`,
-      {
-        method: "HEAD",
-        headers: {
-          apikey: key,
-          Prefer: "count=exact"
-        }
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Database error");
-    }
-
-    const total = response.headers
-      .get("content-range")?.split("/")[1];
-
-    if (!total || !/^\d+$/.test(total)) {
-      throw new Error("Count unavailable");
-    }
-
-    return Number(total);
-  }
-
   try {
+    if (req.method === "POST") {
+      const origin = req.headers.origin;
+
+      if (origin !== "https://navrozoshmarkaziminiapp.vercel.app") {
+        return res.status(403).send("Access denied");
+      }
+
+      const body = typeof req.body === "string"
+        ? Object.fromEntries(new URLSearchParams(req.body))
+        : req.body;
+
+      if (body?.action === "logout") {
+        clearSession();
+        return res.redirect(303, "/api/admin");
+      }
+
+      if (body?.action !== "login") {
+        return res.status(400).send("Invalid request");
+      }
+
+      const entered = typeof body.password === "string"
+        ? body.password : "";
+
+      if (!entered || entered.length > 256) {
+        return res.status(400).send(login("Parol noto'g'ri!"));
+      }
+
+      if (!(await reserveAttempt())) {
+        return res.status(429).send(login(
+          "Juda ko'p urinish. 15 daqiqadan keyin qayta urinib ko'ring."
+        ));
+      }
+
+      if (!equal(entered, password)) {
+        return res.status(403).send(login("Parol noto'g'ri!"));
+      }
+
+      await resetAttempts();
+      setSession();
+
+      return res.redirect(303, "/api/admin");
+    }
+
+    if (req.method !== "GET") {
+      return res.status(405).end();
+    }
+
+    if (!validSession()) {
+      clearSession();
+      return res.status(200).send(login());
+    }
+
     const [total, subscribers, active] = await Promise.all([
       count(),
       count("&marketing_consent=eq.true&is_active=eq.true"),
@@ -125,6 +302,7 @@ body{padding:14px}
     return res.status(200).send(page(`
       <h1>NAVRO'Z OSH MARKAZI</h1>
       <p class="muted">Admin Dashboard</p>
+      <p class="secure">🔒 Himoyalangan sessiya</p>
 
       <div class="grid">
         <div class="panel">
@@ -157,7 +335,8 @@ body{padding:14px}
         </p>
       </div>
 
-      <form method="GET">
+      <form method="POST" action="/api/admin">
+        <input type="hidden" name="action" value="logout">
         <button type="submit">Chiqish</button>
       </form>
     `));
@@ -165,11 +344,9 @@ body{padding:14px}
   } catch {
     return res.status(500).send(page(`
       <div class="panel">
-        <h2>Ma'lumotlarni olishda xatolik</h2>
-        <p>Supabase ulanishini tekshiring.</p>
-        <a href="/api/admin" style="color:#e5bd72">
-          Qayta urinish
-        </a>
+        <h2>Tizimda vaqtinchalik xatolik</h2>
+        <p>Keyinroq qayta urinib ko'ring.</p>
+        <a href="/api/admin">Qayta urinish</a>
       </div>
     `));
   }
