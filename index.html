@@ -69,7 +69,7 @@
     <div class="section-title">Taomlar menyusi</div>
     <nav class="chips" id="categories" aria-label="Taom kategoriyalari"></nav>
     <section class="grid" id="menu" aria-live="polite"></section>
-    <p class="note">Menyu va narxlar namuna sifatida kiritilgan. Ishga tushirishdan oldin Navro‘z Osh Markazining haqiqiy narxlari bilan yangilang.</p>
+    <p class="note">Rasmlar namunaviy bo‘lib, taomlarning haqiqiy ko‘rinishi farq qilishi mumkin.</p>
   </main>
 
   <footer class="footer">
@@ -81,36 +81,237 @@
 
 <script>
 const dishes = [
-  {cat:"Shashliklar",name:"Jigar kabob",size:"600 g",price:100000,img:"https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Shashliklar",name:"O‘rdakli kabob",size:"700 g",price:55000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Shashliklar",name:"Qo‘y jaz",size:"600 g",price:150000,img:"https://images.unsplash.com/photo-1558030006-450675393462?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Shashliklar",name:"Qiyma kabob",size:"500 g",price:55000,img:"https://images.unsplash.com/photo-1561758033-d89a9ad46330?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Shashliklar",name:"Tovuq kabob",size:"1 kg",price:55000,img:"https://images.unsplash.com/photo-1532634896-26909d0d4b31?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Shashliklar",name:"Tovuq qanot",size:"800 g",price:55000,img:"https://images.unsplash.com/photo-1608039829572-78524f79c4c7?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Borsh",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Frikadelkali sho‘rva",size:"",price:35000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Frikadelkali sho‘rva 0.5",size:"yarim porsiya",price:20000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Mastava",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Mastava 0.5",size:"yarim porsiya",price:20000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Qaymoqli chuchvara",size:"",price:38000,img:"https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Qaynatma sho‘rva",size:"",price:55000,img:"https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Sho‘rvalar",name:"Solyanka",size:"",price:38000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Xalim 1+1",size:"",price:60000,img:"https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Vaguri",size:"500 g",price:190000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Assorti",size:"6 kishilik",price:620000,img:"https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"",price:90000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"2 kishilik",price:196000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"4 kishilik",price:390000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"},
-  {cat:"Milliy taomlar",name:"Beshbarmoq",size:"6 kishilik",price:588000,img:"https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=85"}
+  {
+    "cat": "Birinchi ovqatlar",
+    "name": "Qaynatma sho‘rva (mol go‘shti)",
+    "price": 40000,
+    "img": "images/shorva.webp"
+  },
+  {
+    "cat": "Birinchi ovqatlar",
+    "name": "Mastava",
+    "price": 35000,
+    "img": "images/mastava.webp"
+  },
+  {
+    "cat": "Birinchi ovqatlar",
+    "name": "Suyuq lag‘mon",
+    "price": 38000,
+    "img": "images/suyuq.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Qashqadaryo Zig‘ir osh",
+    "price": 45000,
+    "img": "images/osh.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Achchiq osh",
+    "price": 45000,
+    "img": "images/osh.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Qashqadaryo Zig‘ir osh (1 kg)",
+    "price": 70000,
+    "img": "images/osh.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Somsa (mol go‘shti)",
+    "price": 10000,
+    "img": "images/somsa.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Qovoqli somsa",
+    "price": 6000,
+    "img": "images/somsa.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Jiz (qo‘y go‘shti)",
+    "price": 75000,
+    "img": "images/jiz.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Jiz (1 kg)",
+    "price": 260000,
+    "img": "images/jiz.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Manti (dona)",
+    "price": 9000,
+    "img": "images/manti.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Manti (porsiya)",
+    "price": 45000,
+    "img": "images/manti.webp"
+  },
+  {
+    "cat": "Ikkinchi ovqatlar",
+    "name": "Qovurma lag‘mon",
+    "price": 38000,
+    "img": "images/qovurma.webp"
+  },
+  {
+    "cat": "Salatlar",
+    "name": "Chiroqchi",
+    "price": 18000,
+    "img": "images/chiroqchi.webp"
+  },
+  {
+    "cat": "Salatlar",
+    "name": "Tuzlama",
+    "price": 8000,
+    "img": "images/tuzlama.webp"
+  },
+  {
+    "cat": "Salatlar",
+    "name": "Achi-chuk",
+    "price": 8000,
+    "img": "images/achi.webp"
+  },
+  {
+    "cat": "Non",
+    "name": "Non",
+    "price": 6000,
+    "img": "images/non.webp"
+  },
+  {
+    "cat": "Non",
+    "name": "Non (0,5)",
+    "price": 3000,
+    "img": "images/non.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Gazli suv (1,5 L)",
+    "price": 12000,
+    "img": "images/gazli.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Olcha sharbati grafin (1 L)",
+    "price": null,
+    "img": "images/olcha.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Gazli suv (1 L)",
+    "price": 8000,
+    "img": "images/gazli.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Fanta (0,5 L)",
+    "price": 8000,
+    "img": "images/fanta.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Gazli suv (0,5 L)",
+    "price": 5000,
+    "img": "images/gazli.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Fanta (1 L)",
+    "price": 13000,
+    "img": "images/fanta.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Gazsiz suv (1 L)",
+    "price": 5000,
+    "img": "images/gazsiz.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Fanta (1,5 L)",
+    "price": 17000,
+    "img": "images/fanta.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "COLA (0,5 L)",
+    "price": 8000,
+    "img": "images/cola.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Gazsiz suv (1,5 L)",
+    "price": 12000,
+    "img": "images/gazsiz.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "COLA (1 L)",
+    "price": 13000,
+    "img": "images/cola.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "COLA (1,5 L)",
+    "price": 17000,
+    "img": "images/cola.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Chortoq (0,5 L)",
+    "price": 15000,
+    "img": "images/chortoq.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Ko‘k choy",
+    "price": 5000,
+    "img": "images/kok.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Qora choy",
+    "price": 5000,
+    "img": "images/qora.webp"
+  },
+  {
+    "cat": "Ichimliklar",
+    "name": "Lemon choy",
+    "price": 10000,
+    "img": "images/lemon.webp"
+  },
+  {
+    "cat": "Idishlar",
+    "name": "Lagan",
+    "price": 30000,
+    "img": "images/lagan.webp"
+  },
+  {
+    "cat": "Idishlar",
+    "name": "Posuda (katta)",
+    "price": 5000,
+    "img": "images/posuda.webp"
+  },
+  {
+    "cat": "Idishlar",
+    "name": "Posuda (kichik)",
+    "price": 3000,
+    "img": "images/posuda.webp"
+  }
 ];
 const cats=["Barchasi",...new Set(dishes.map(d=>d.cat))];
 let active="Barchasi";
 const categories=document.getElementById("categories"), menu=document.getElementById("menu");
-const money=n=>new Intl.NumberFormat("uz-UZ").format(n)+" so‘m";
+const money=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ")+" UZS";
 function render(){
   categories.innerHTML=cats.map(c=>`<button class="chip ${c===active?"active":""}" data-cat="${c}">${c}</button>`).join("");
-  const list=active==="Barchasi"?dishes:dishes.filter(d=>d.cat===active);
-  menu.innerHTML=list.map(d=>`<article class="card"><img class="photo" src="${d.img}" alt="${d.name}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80'"><div class="info"><div class="name">${d.name}</div><div class="weight">${d.size||"Milliy taom"}</div><div class="price">${money(d.price)}</div></div></article>`).join("");
+  const list=active==="Barchasi"?dishes:dishes.filter(d=>d.cat===active || ((active==="Birinchi ovqatlar"||active==="Ikkinchi ovqatlar")&&d.cat==="Non"&&d.name==="Non"));
+  menu.innerHTML=list.map(d=>`<article class="card"><img class="photo" src="${d.img}" alt="${d.name}" loading="lazy"><div class="info"><div class="name">${d.name}</div>${d.price===null?"":`<div class="price">${money(d.price)}</div>`}</div></article>`).join("");
 }
 categories.addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;active=b.dataset.cat;render()});
 render();
