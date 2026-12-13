@@ -72,7 +72,7 @@ function verifyTelegram(initData) {
   const scriptNonce = crypto.randomBytes(24).toString("base64");
 
 res.setHeader("Content-Security-Policy",
-  `default-src 'none'; script-src https://telegram.org 'nonce-${scriptNonce}'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors https://web.telegram.org; base-uri 'none'`);
+  `default-src 'none'; script-src https://telegram.org 'nonce-${scriptNonce}'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; form-action 'self'; frame-ancestors https://web.telegram.org; base-uri 'none'`);
 
   if (!password || !url || !key || !adminId || !botToken) {
     return res.status(500).send("Configuration missing");
@@ -276,6 +276,52 @@ a{color:#e5bd72}
 .grid{grid-template-columns:1fr}
 body{padding:14px}
 }
+textarea {
+  width: 100%;
+  padding: 15px;
+  margin-top: 12px;
+  background: #0b1426;
+  color: #ffffff;
+  border: 1px solid #46546a;
+  border-radius: 10px;
+  font-family: Arial, sans-serif;
+  font-size: 16px;
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: #e5bd72;
+}
+
+label {
+  display: block;
+  margin-top: 20px;
+  color: #e5bd72;
+  font-weight: bold;
+}
+
+input[type="file"] {
+  border: 1px dashed #46546a;
+  padding: 20px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#previewButton,
+#testButton {
+  background: #30405a;
+  color: #ffffff;
+}
+
+#charCount {
+  text-align: right;
+  font-size: 13px;
+}
 </style>
 </head>
 <body><main>${content}</main></body>
@@ -414,11 +460,136 @@ if (!verifyTelegram(body?.initData)) {
       </div>
 
       <div class="panel">
-        <h2>Yangiliklar va aksiyalar</h2>
-        <p class="muted">
-          Xabar yuborish funksiyasi keyingi bosqichda qo'shiladi.
-        </p>
-      </div>
+  <h2>📢 Yangiliklar va aksiyalar</h2>
+
+  <p class="muted">
+    Xabarlar faqat faol obunachilarga yuboriladi.
+  </p>
+
+  <label for="campaignMessage">Reklama matni</label>
+
+  <textarea
+    id="campaignMessage"
+    maxlength="1024"
+    rows="6"
+    placeholder="Hurmatli mijozlar! Bugun sizlar uchun maxsus taklif..."
+  ></textarea>
+
+  <p class="muted" id="charCount">0 / 1024</p>
+
+  <label for="campaignImage">Reklama rasmi (ixtiyoriy)</label>
+
+  <input
+    type="file"
+    id="campaignImage"
+    accept="image/jpeg,image/png"
+  >
+
+  <p class="muted">JPG, PNG — maksimum 3 MB</p>
+
+  <button type="button" id="previewButton" disabled>
+    👁 Xabarni ko‘rib chiqish
+  </button>
+
+  <button type="button" id="testButton" disabled>
+    🧪 O‘zimga sinov xabarini yuborish
+  </button>
+
+  <button type="button" id="sendButton" disabled>
+    📢 Obunachilarga yuborish (${subscribers})
+  </button>
+  <div id="campaignPreview" hidden
+  style="margin-top:20px;padding:20px;background:#0b1426;border-radius:12px;">
+
+  <h3>👁 Reklama ko‘rinishi</h3>
+
+  <img id="previewImage" hidden
+    style="width:100%;border-radius:10px;">
+
+  <p id="previewText"
+    style="white-space:pre-wrap;overflow-wrap:anywhere;">
+  </p>
+
+</div>
+
+<p id="campaignError" class="error"></p>
+<script nonce="${scriptNonce}">
+  (() => {
+    const message = document.getElementById("campaignMessage");
+    const image = document.getElementById("campaignImage");
+    const counter = document.getElementById("charCount");
+    const previewButton = document.getElementById("previewButton");
+    const preview = document.getElementById("campaignPreview");
+    const previewText = document.getElementById("previewText");
+    const previewImage = document.getElementById("previewImage");
+    const error = document.getElementById("campaignError");
+
+    let imageUrl = null;
+
+    function validate() {
+      counter.textContent = message.value.length + " / 1024";
+      error.textContent = "";
+      preview.hidden = true;
+      previewButton.disabled = true;
+
+      const file = image.files[0];
+
+      if (file) {
+        if (!["image/jpeg", "image/png"].includes(file.type)) {
+          error.textContent = "Faqat JPG va PNG rasmlar yuklanadi.";
+          return false;
+        }
+
+        if (file.size > 3000000) {
+          error.textContent = "Rasm hajmi 3 MB dan oshmasligi kerak.";
+          return false;
+        }
+      }
+
+      if (!message.value.trim()) {
+        return false;
+      }
+
+      previewButton.disabled = false;
+      return true;
+    }
+
+    message.addEventListener("input", validate);
+    image.addEventListener("change", validate);
+
+    previewButton.addEventListener("click", () => {
+      if (!validate()) return;
+
+      previewText.textContent = message.value;
+
+      if (imageUrl) {
+        URL.revokeObjectURL(imageUrl);
+        imageUrl = null;
+      }
+
+      const file = image.files[0];
+
+      if (file) {
+        imageUrl = URL.createObjectURL(file);
+        previewImage.src = imageUrl;
+        previewImage.hidden = false;
+      } else {
+        previewImage.removeAttribute("src");
+        previewImage.hidden = true;
+      }
+
+      preview.hidden = false;
+    });
+
+    validate();
+  })();
+</script>
+</div>
+
+<div class="panel">
+  <h2>📁 Reklamalar tarixi</h2>
+  <p class="muted">Hozircha reklama yuborilmagan.</p>
+</div>
 
       <form method="POST" action="/api/admin">
         <input type="hidden" name="action" value="logout">
