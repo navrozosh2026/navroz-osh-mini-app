@@ -65,14 +65,14 @@ function verifyTelegram(initData) {
   }
 }
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("X-Frame-Options", "DENY");
+  
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   const scriptNonce = crypto.randomBytes(24).toString("base64");
 
 res.setHeader("Content-Security-Policy",
-  `default-src 'none'; script-src https://telegram.org 'nonce-${scriptNonce}'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+  `default-src 'none'; script-src https://telegram.org 'nonce-${scriptNonce}'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors https://web.telegram.org; base-uri 'none'`);
 
   if (!password || !url || !key || !adminId || !botToken) {
     return res.status(500).send("Configuration missing");
