@@ -5,16 +5,76 @@ module.exports = async function handler(req, res) {
   const password = process.env.ADMIN_PASSWORD;
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
+const adminId = process.env.ADMIN_TELEGRAM_ID;
+const botToken = process.env.TELEGRAM_BOT_TOKEN;
 
+function verifyTelegram(initData) {
+  if (!adminId || !botToken ||
+      typeof initData !== "string" ||
+      initData.length > 8192) {
+    return false;
+  }
+
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get("hash");
+
+    if (!hash || !/^[a-f0-9]{64}$/i.test(hash)) {
+      return false;
+    }
+
+    params.delete("hash");
+
+    const dataCheckString = [...params.entries()]
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, value]) => `${key}=${value}`)
+      .join("\n");
+
+    const secretKey = crypto
+      .createHmac("sha256", "WebAppData")
+      .update(botToken)
+      .digest();
+
+    const calculatedHash = crypto
+      .createHmac("sha256", secretKey)
+      .update(dataCheckString)
+      .digest("hex");
+
+    if (!crypto.timingSafeEqual(
+      Buffer.from(hash, "hex"),
+      Buffer.from(calculatedHash, "hex")
+    )) {
+      return false;
+    }
+
+    const authDate = Number(params.get("auth_date"));
+    const now = Math.floor(Date.now() / 1000);
+
+    if (!Number.isSafeInteger(authDate) ||
+        authDate > now + 30 ||
+        now - authDate > 300) {
+      return false;
+    }
+
+    const user = JSON.parse(params.get("user"));
+
+    return String(user.id) === adminId;
+
+  } catch {
+    return false;
+  }
+}
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  const scriptNonce = crypto.randomBytes(24).toString("base64");
 
-  if (!password || !url || !key) {
+res.setHeader("Content-Security-Policy",
+  `default-src 'none'; script-src https://telegram.org 'nonce-${scriptNonce}'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`);
+
+  if (!password || !url || !key || !adminId || !botToken) {
     return res.status(500).send("Configuration missing");
   }
 
@@ -26,9 +86,10 @@ module.exports = async function handler(req, res) {
   const table = `${url}/rest/v1/admin_login_attempts`;
 
   function sign(value) {
-    return crypto.createHmac("sha256", password)
-      .update(value).digest("hex");
-  }
+  return crypto.createHmac("sha256", botToken)
+    .update("telegram-admin-v2:" + adminId + ":" + password + ":" + value)
+    .digest("hex");
+}
 
   function equal(a, b) {
     const hash = v => crypto.createHash("sha256")
@@ -229,12 +290,27 @@ body{padding:14px}
         <p class="secure">🔒 Himoyalangan kirish</p>
         <form method="POST" action="/api/admin">
           <input type="hidden" name="action" value="login">
+          <input type="hidden" name="initData" id="initData">
           <input type="password" name="password"
           placeholder="Maxfiy parol"
           autocomplete="current-password"
           maxlength="256" required>
-          <button type="submit">Kirish</button>
+          <button type="submit" id="loginButton" disabled>Kirish</button>
         </form>
+        <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<script nonce="${scriptNonce}">
+  const app = window.Telegram?.WebApp;
+
+  if (app && app.initData) {
+    app.ready();
+    document.getElementById("initData").value = app.initData;
+    document.getElementById("loginButton").disabled = false;
+  } else {
+    document.getElementById("loginButton").textContent =
+      "Telegram orqali kiring";
+  }
+</script>
         <p class="error">${error}</p>
       </div>
     `);
@@ -260,7 +336,16 @@ body{padding:14px}
       if (body?.action !== "login") {
         return res.status(400).send("Invalid request");
       }
-
+if (!verifyTelegram(body?.initData)) {
+  return res.status(403).send(
+    page(`
+      <div class="panel login">
+        <h1>⛔ Kirish taqiqlangan</h1>
+        <p>Admin panelga faqat ruxsat berilgan Telegram akkaunti orqali kirish mumkin.</p>
+      </div>
+    `)
+  );
+}
       const entered = typeof body.password === "string"
         ? body.password : "";
 
