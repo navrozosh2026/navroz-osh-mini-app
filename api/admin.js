@@ -218,7 +218,92 @@ res.setHeader("Content-Security-Policy",
 
     if (!response.ok) throw new Error("Database error");
   }
+  function validateCampaign(body) {
+  const message = typeof body?.message === "string"
+    ? body.message.trim()
+    : "";
 
+  if (!message || message.length > 1024) {
+    throw new Error("Reklama matni 1–1024 belgi bo‘lishi kerak.");
+  }
+
+  let image = null;
+
+  if (body.image) {
+    const { type, data } = body.image;
+
+    if (!["image/jpeg", "image/png"].includes(type)) {
+      throw new Error("Faqat JPG va PNG rasmlar qabul qilinadi.");
+    }
+
+    if (typeof data !== "string" ||
+        data.length > 4000000 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+      throw new Error("Rasm ma’lumotlari noto‘g‘ri.");
+    }
+
+    const buffer = Buffer.from(data, "base64");
+
+    if (!buffer.length || buffer.length > 3000000) {
+      throw new Error("Rasm hajmi 3 MB dan oshmasligi kerak.");
+    }
+
+    const isJpeg =
+      buffer.subarray(0, 3).toString("hex") === "ffd8ff";
+
+    const isPng =
+      buffer.subarray(0, 8).toString("hex") ===
+      "89504e470d0a1a0a";
+
+    if ((type === "image/jpeg" && !isJpeg) ||
+        (type === "image/png" && !isPng)) {
+      throw new Error("Rasm formati noto‘g‘ri.");
+    }
+
+    image = { type, buffer };
+  }
+
+  return { message, image };
+}
+async function sendCampaignMessage(chatId, message, image) {
+  let method;
+  let payload;
+
+  if (image) {
+    method = "sendPhoto";
+
+    payload = new FormData();
+    payload.append("chat_id", String(chatId));
+    payload.append("caption", message);
+    payload.append(
+      "photo",
+      new Blob([image.buffer], { type: image.type }),
+      image.type === "image/png" ? "photo.png" : "photo.jpg"
+    );
+  } else {
+    method = "sendMessage";
+
+    payload = new FormData();
+    payload.append("chat_id", String(chatId));
+    payload.append("text", message);
+  }
+
+  const response = await fetch(
+    "https://api.telegram.org/bot" + botToken + "/" + method,
+    {
+      method: "POST",
+      body: payload
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || !result.ok) {
+    throw new Error("Telegram message sending failed");
+  }
+
+  return result.result;
+}
   async function count(filter = "") {
     const response = await fetch(
       `${url}/rest/v1/bot_users?select=telegram_id${filter}`,
@@ -373,7 +458,46 @@ button:disabled {
       const body = typeof req.body === "string"
         ? Object.fromEntries(new URLSearchParams(req.body))
         : req.body;
+if (body?.action === "test_campaign") {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
 
+  if (!validSession()) {
+    return res.status(401).json({
+      ok: false,
+      error: "Sessiya tugagan. Qayta kiring."
+    });
+  }
+
+  let campaign;
+
+  try {
+    campaign = validateCampaign(body);
+  } catch (error) {
+    return res.status(400).json({
+      ok: false,
+      error: error.message
+    });
+  }
+
+  try {
+    await sendCampaignMessage(
+      adminId,
+      campaign.message,
+      campaign.image
+    );
+
+    return res.status(200).json({
+      ok: true,
+      message: "Sinov xabari muvaffaqiyatli yuborildi!"
+    });
+
+  } catch {
+    return res.status(502).json({
+      ok: false,
+      error: "Sinov xabarini yuborishda xatolik yuz berdi."
+    });
+  }
+}
       if (body?.action === "logout") {
         clearSession();
         return res.redirect(303, "/api/admin");
@@ -519,6 +643,8 @@ if (!verifyTelegram(body?.initData)) {
     const image = document.getElementById("campaignImage");
     const counter = document.getElementById("charCount");
     const previewButton = document.getElementById("previewButton");
+    const testButton = document.getElementById("testButton");
+let sending = false;
     const preview = document.getElementById("campaignPreview");
     const previewText = document.getElementById("previewText");
     const previewImage = document.getElementById("previewImage");
@@ -531,6 +657,7 @@ if (!verifyTelegram(body?.initData)) {
       error.textContent = "";
       preview.hidden = true;
       previewButton.disabled = true;
+      testButton.disabled = true;
 
       const file = image.files[0];
 
@@ -551,9 +678,70 @@ if (!verifyTelegram(body?.initData)) {
       }
 
       previewButton.disabled = false;
+      testButton.disabled = sending;
       return true;
     }
+testButton.addEventListener("click", async () => {
+  if (sending || !validate()) return;
 
+  sending = true;
+  testButton.disabled = true;
+  testButton.textContent = "Yuborilmoqda...";
+
+  try {
+    const payload = {
+      action: "test_campaign",
+      message: message.value.trim()
+    };
+
+    const file = image.files[0];
+
+    if (file) {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => {
+          resolve(String(reader.result).split(",")[1]);
+        };
+
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      payload.image = {
+        type: file.type,
+        data: data
+      };
+    }
+
+    const response = await fetch("/api/admin", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.ok) {
+      throw new Error(
+        result.error || "Xabar yuborilmadi."
+      );
+    }
+
+    alert("Sinov xabari Telegram akkauntingizga yuborildi!");
+
+  } catch (err) {
+    alert(err.message || "Xatolik yuz berdi.");
+  } finally {
+    sending = false;
+    testButton.textContent =
+      "🧪 O‘zimga sinov xabarini yuborish";
+    validate();
+  }
+});
     message.addEventListener("input", validate);
     image.addEventListener("change", validate);
 
