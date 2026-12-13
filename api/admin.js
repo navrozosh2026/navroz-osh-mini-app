@@ -135,12 +135,12 @@ res.setHeader("Content-Security-Policy",
 
   function setSession() {
     res.setHeader("Set-Cookie",
-      `navroz_admin=${createSession()}; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=1800`);
+      `navroz_admin=${createSession()}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/api/admin; Max-Age=1800`);
   }
 
   function clearSession() {
     res.setHeader("Set-Cookie",
-      "navroz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/api/admin; Max-Age=0");
+      "navroz_admin=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/api/admin; Max-Age=0");
   }
 
   async function reserveAttempt() {
