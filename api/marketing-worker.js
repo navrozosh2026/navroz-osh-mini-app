@@ -308,7 +308,22 @@ module.exports = async function handler(req, res) {
         message: "Marketing worker is ready"
       });
     }
+const lockToken = crypto.randomUUID();
 
+const acquired = await rpc(
+  "acquire_marketing_lock",
+  { p_token: lockToken }
+);
+
+if (acquired !== true) {
+  return res.status(200).json({
+    success: true,
+    busy: true,
+    message: "Worker is already running"
+  });
+}
+
+try {
     const recovered = await rpc(
       "recover_marketing_queue"
     );
@@ -348,6 +363,17 @@ module.exports = async function handler(req, res) {
       recovered,
       results
     });
+
+      } finally {
+      try {
+        await rpc(
+          "release_marketing_lock",
+          { p_token: lockToken }
+        );
+      } catch {
+        console.error("Worker lock release failed");
+      }
+    }
 
   } catch {
     return res.status(500).json({
