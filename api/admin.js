@@ -1,4 +1,3 @@
-
 const crypto = require("crypto");
 
 module.exports = async function handler(req, res) {
@@ -763,97 +762,53 @@ button:disabled {
     });
   }
 
-  const recipients = await getSubscribers();
-
-  if (!recipients.length) {
-    return res.status(400).json({
-      ok: false,
-      error: "Faol obunachilar mavjud emas."
-    });
-  }
-
-  if (recipients.length > 5) {
-    return res.status(400).json({
-      ok: false,
-      error: "Hozircha maksimum 5 ta obunachiga yuborish mumkin."
-    });
-  }
-
-  let sent = 0;
-  let failed = 0;
-  let created = false;
-
   try {
-    await createCampaign(
-      id,
-      campaign.message,
-      null,
-      recipients.length
+    const imagePath = await saveCampaignImage(campaign.image);
+    const response = await fetch(
+      url + "/rest/v1/rpc/create_queued_campaign",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          p_campaign_id: id,
+          p_message: campaign.message,
+          p_image_path: imagePath
+        }),
+        signal: AbortSignal.timeout(15000)
+      }
     );
 
-    created = true;
+    const result = await response.json();
 
-    const imagePath = await saveCampaignImage(campaign.image);
-
-    if (imagePath) {
-      await updateCampaign(id, {
-        image_url: imagePath
-      });
-    }
-
-    for (const chatId of recipients) {
-      try {
-        if (await canReceiveCampaign(chatId)) {
-          await sendCampaignMessage(
-            chatId,
-            campaign.message,
-            campaign.image
-          );
-
-          sent++;
-        } else {
-          failed++;
-        }
-      } catch {
-        failed++;
+    if (!response.ok) {
+      if (result.code === "23505") {
+        return res.status(409).json({
+          ok: false,
+          error: "Bu reklama avval ro‘yxatga olingan."
+        });
       }
-
-      await updateCampaign(id, {
-        sent_count: sent,
-        failed_count: failed
-      });
-
-      await new Promise(resolve => setTimeout(resolve, 150));
+      if (result.message === "No active subscribers") {
+        return res.status(400).json({
+          ok: false,
+          error: "Faol obunachilar mavjud emas."
+        });
+      }
+      throw new Error("Queue creation failed");
     }
 
-    await updateCampaign(id, {
-      status: "completed",
-      sent_count: sent,
-      failed_count: failed,
-      sent_at: new Date().toISOString()
-    });
+    if (!Number.isInteger(result) || result < 1) {
+      throw new Error("Queue result not confirmed");
+    }
 
     return res.status(200).json({
       ok: true,
-      total: recipients.length,
-      sent,
-      failed
+      queued: result,
+      campaignId: id
     });
-
   } catch {
-    if (created) {
-      try {
-        await updateCampaign(id, {
-          status: "failed",
-          sent_count: sent,
-          failed_count: failed
-        });
-      } catch {}
-    }
-
-    return res.status(500).json({
+    return res.status(502).json({
       ok: false,
-      error: "Reklama yakunlanmadi yoki avval ro‘yxatga olingan. Qayta yuborishdan oldin tarixni tekshiring."
+      error: "Navbatga qo‘shish natijasi tasdiqlanmadi."
     });
   }
 }
@@ -1144,7 +1099,7 @@ getCampaignHistory()
   </button>
 
   <button type="button" id="sendButton" disabled>
-    📢 Obunachilarga yuborish (${subscribers})
+    📋 Navbatga qo‘shish (${subscribers})
   </button>
   <div id="campaignPreview" hidden
   style="margin-top:20px;padding:20px;background:#0b1426;border-radius:12px;">
@@ -1214,7 +1169,7 @@ let sending = false;
   if (broadcasting || sending || !validate()) return;
 
   const confirmed = confirm(
-    "Reklamani faol obunachilarga yuborishni tasdiqlaysizmi?"
+    "Reklamani faol obunachilar uchun navbatga qo‘shishni tasdiqlaysizmi?"
   );
 
   if (!confirmed) return;
@@ -1222,7 +1177,7 @@ let sending = false;
   broadcasting = true;
   sendButton.disabled = true;
   testButton.disabled = true;
-  sendButton.textContent = "Yuborilmoqda...";
+  sendButton.textContent = "Navbatga qo‘shilmoqda...";
 
   try {
     const payload = {
@@ -1264,15 +1219,14 @@ let sending = false;
 
     if (!response.ok || !result.ok) {
       throw new Error(
-        result.error || "Reklama yuborilmadi."
+        result.error || "Navbatga qo‘shish tasdiqlanmadi."
       );
     }
 
     alert(
-      "Reklama yuborish yakunlandi!" +
-      "\\nJami: " + result.total +
-      "\\nYuborildi: " + result.sent +
-      "\\nYuborilmadi: " + result.failed
+      "Reklama navbatga qo‘shildi!" +
+      "\\nNavbatdagi obunachilar: " + result.queued +
+      "\\nYuborish uchun Marketing tizimidagi Worker tugmasini bosing."
     );
 
     window.location.reload();
@@ -1398,6 +1352,7 @@ testButton.addEventListener("click", async () => {
       </p>
 
       <p>👥 Jami: ${c.total_recipients}</p>
+      <p>⏳ Qolgan: ${Math.max(0, c.total_recipients - c.sent_count - c.failed_count)}</p>
 
       <p style="color:#6ee7a0;">
         ✅ Yuborildi: ${c.sent_count}
