@@ -621,6 +621,68 @@ button:disabled {
       const body = typeof req.body === "string"
         ? Object.fromEntries(new URLSearchParams(req.body))
         : req.body;
+      if (body?.action === "process_queue") {
+  res.setHeader(
+    "Content-Type",
+    "application/json; charset=utf-8"
+  );
+
+  if (!validSession()) {
+    return res.status(401).json({
+      ok: false,
+      error: "Sessiya tugagan. Qayta kiring."
+    });
+  }
+
+  const workerSecret =
+    process.env.MARKETING_WORKER_SECRET;
+
+  if (!workerSecret) {
+    return res.status(503).json({
+      ok: false,
+      error: "Worker secret missing"
+    });
+  }
+
+  try {
+    const response = await fetch(
+      "https://navrozoshmarkaziminiapp.vercel.app/api/marketing-worker",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + workerSecret,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          action: "process_queue"
+        }),
+        signal: AbortSignal.timeout(45000)
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      return res.status(502).json({
+        ok: false,
+        error: "Worker execution failed"
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      busy: result.busy === true,
+      recovered: result.recovered || 0,
+      results: result.results || {}
+    });
+
+  } catch {
+    return res.status(502).json({
+      ok: false,
+      error: "Worker natijasi tasdiqlanmadi. Tarixni tekshiring."
+    });
+  }
+}
       if (body?.action === "test_worker") {
   res.setHeader(
     "Content-Type",
@@ -904,6 +966,78 @@ getCampaignHistory()
   </button>
 
   <p id="workerTestResult" class="muted"></p>
+  <button type="button" id="processQueueButton">
+  🚀 Navbatdagi xabarlarni yuborish
+</button>
+
+<p id="processQueueResult" class="muted"></p>
+
+<script nonce="${scriptNonce}">
+  (() => {
+    const button = document.getElementById("processQueueButton");
+    const output = document.getElementById("processQueueResult");
+
+    button.addEventListener("click", async () => {
+      if (!confirm("Navbatdagi xabarlarni yuborishni tasdiqlaysizmi?")) {
+        return;
+      }
+
+      button.disabled = true;
+      output.textContent = "Yuborilmoqda...";
+
+      try {
+        const response = await fetch("/api/admin", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            action: "process_queue"
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+          throw new Error(
+            result.error || "Worker execution failed"
+          );
+        }
+
+        if (result.busy) {
+          output.style.color = "#e5bd72";
+          output.textContent =
+            "Worker hozir ishlayapti. Keyinroq urinib ko‘ring.";
+          return;
+        }
+
+        const r = result.results || {};
+
+        output.style.color = "#6ee7a0";
+        output.style.whiteSpace = "pre-line";
+
+        output.textContent = [
+          "Navbatni qayta ishlash yakunlandi.",
+          "✅ Yuborildi: " + (r.sent || 0),
+          "❌ Yuborilmadi: " + (r.failed || 0),
+          "⏭ O‘tkazib yuborildi: " + (r.skipped || 0),
+          "⚠️ Tasdiqlanmadi: " + (r.uncertain || 0),
+          "⏳ Qayta urinish: " + (r.pending || 0),
+          "🚦 Tezlik cheklovi: " + (r.rate_limited || 0),
+          "🔄 Tiklandi: " + (result.recovered || 0)
+        ].join("\\n");
+
+      } catch (error) {
+        output.style.color = "#ff9292";
+        output.textContent = error.message +
+          " Reklamalar tarixini tekshiring.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  })();
+</script>
 </div>
 
 <script nonce="${scriptNonce}">
