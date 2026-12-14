@@ -621,6 +621,55 @@ button:disabled {
       const body = typeof req.body === "string"
         ? Object.fromEntries(new URLSearchParams(req.body))
         : req.body;
+      if (body?.action === "test_worker") {
+  res.setHeader(
+    "Content-Type",
+    "application/json; charset=utf-8"
+  );
+
+  if (!validSession()) {
+    return res.status(401).json({
+      ok: false,
+      error: "Sessiya tugagan."
+    });
+  }
+
+  const workerSecret = process.env.MARKETING_WORKER_SECRET;
+
+  if (!workerSecret) {
+    return res.status(503).json({
+      ok: false,
+      error: "Worker secret missing"
+    });
+  }
+
+  try {
+    const response = await fetch(
+      "https://navrozoshmarkaziminiapp.vercel.app/api/marketing-worker",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + workerSecret
+        },
+        signal: AbortSignal.timeout(12000)
+      }
+    );
+
+    const result = await response.json();
+
+    return res.status(response.ok ? 200 : 502).json({
+      ok: response.ok && result.database === "connected",
+      workerStatus: response.status,
+      database: result.database || "not confirmed"
+    });
+
+  } catch {
+    return res.status(502).json({
+      ok: false,
+      error: "Worker connection failed"
+    });
+  }
+}
       if (body?.action === "send_campaign") {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
@@ -847,7 +896,59 @@ getCampaignHistory()
       <h1>NAVRO'Z OSH MARKAZI</h1>
       <p class="muted">Admin Dashboard</p>
       <p class="secure">🔒 Himoyalangan sessiya</p>
+<div class="panel">
+  <h2>⚙️ Marketing tizimi</h2>
 
+  <button type="button" id="workerTestButton">
+    🔍 Worker holatini tekshirish
+  </button>
+
+  <p id="workerTestResult" class="muted"></p>
+</div>
+
+<script nonce="${scriptNonce}">
+  (() => {
+    const button = document.getElementById("workerTestButton");
+    const output = document.getElementById("workerTestResult");
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      output.textContent = "Tekshirilmoqda...";
+
+      try {
+        const response = await fetch("/api/admin", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            action: "test_worker"
+          })
+        });
+
+        const result = await response.json();
+
+        if (response.ok && result.ok &&
+            result.database === "connected") {
+          output.style.color = "#6ee7a0";
+          output.textContent =
+            "✅ Worker va Supabase muvaffaqiyatli ulangan!";
+        } else {
+          output.style.color = "#ff9292";
+          output.textContent =
+            "❌ Ulanishda xatolik: " +
+            (result.error || result.workerStatus || response.status);
+        }
+      } catch {
+        output.style.color = "#ff9292";
+        output.textContent = "❌ Server bilan bog‘lanib bo‘lmadi.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  })();
+</script>
       <div class="grid">
         <div class="panel">
           <p>Jami foydalanuvchilar</p>
