@@ -265,6 +265,169 @@ res.setHeader("Content-Security-Policy",
 
   return { message, image };
 }
+  async function getSubscribers() {
+  const subscribers = [];
+  const limit = 500;
+  let offset = 0;
+
+  while (true) {
+    const response = await fetch(
+      url + "/rest/v1/bot_users" +
+      "?select=telegram_id" +
+      "&marketing_consent=eq.true" +
+      "&is_active=eq.true" +
+      "&order=telegram_id.asc" +
+      "&limit=" + limit +
+      "&offset=" + offset,
+      { headers }
+    );
+
+    if (!response.ok) {
+      throw new Error("Subscribers loading failed");
+    }
+
+    const rows = await response.json();
+
+    subscribers.push(...rows);
+
+    if (rows.length < limit) break;
+
+    offset += limit;
+  }
+
+  return [...new Set(
+    subscribers.map(row => String(row.telegram_id))
+  )];
+}
+  async function canReceiveCampaign(chatId) {
+  const response = await fetch(
+    url + "/rest/v1/bot_users" +
+    "?select=telegram_id" +
+    "&telegram_id=eq." + encodeURIComponent(chatId) +
+    "&marketing_consent=eq.true" +
+    "&is_active=eq.true" +
+    "&limit=1",
+    { headers }
+  );
+
+  if (!response.ok) {
+    throw new Error("Consent verification failed");
+  }
+
+  const rows = await response.json();
+
+  return rows.length === 1;
+}
+  async function saveCampaignImage(image) {
+  if (!image) return null;
+
+  const extension =
+    image.type === "image/png" ? "png" : "jpg";
+
+  const fileName =
+    crypto.randomUUID() + "." + extension;
+
+  const response = await fetch(
+    url + "/storage/v1/object/marketing-images/" + fileName,
+    {
+      method: "POST",
+      headers: {
+        apikey: key,
+        "Content-Type": image.type,
+        "x-upsert": "false"
+      },
+      body: image.buffer
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Image storage failed");
+  }
+
+  return fileName;
+}
+  async function createCampaign(id, message, imagePath, total) {
+  const response = await fetch(
+    url + "/rest/v1/marketing_campaigns",
+    {
+      method: "POST",
+      headers: {
+        ...headers,
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({
+        id: id,
+        message: message,
+        image_url: imagePath,
+        status: "sending",
+        total_recipients: total,
+        sent_count: 0,
+        failed_count: 0
+      })
+    }
+  );
+
+  if (response.status === 409) {
+    throw new Error("Bu reklama avval ro‘yxatga olingan.");
+  }
+
+  if (!response.ok) {
+    throw new Error("Campaign creation failed");
+  }
+
+  return id;
+}
+  async function updateCampaign(id, data) {
+  const response = await fetch(
+    url + "/rest/v1/marketing_campaigns" +
+    "?id=eq." + encodeURIComponent(id),
+    {
+      method: "PATCH",
+      headers: {
+        ...headers,
+        Prefer: "return=representation"
+      },
+      body: JSON.stringify(data)
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error("Campaign update failed");
+  }
+
+  const rows = await response.json();
+
+  if (rows.length !== 1) {
+    throw new Error("Campaign not found");
+  }
+
+  return rows[0];
+}
+  function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+  async function getCampaignHistory() {
+  const response = await fetch(
+    url + "/rest/v1/marketing_campaigns" +
+    "?select=id,message,image_url,status," +
+    "total_recipients,sent_count,failed_count," +
+    "created_at,sent_at" +
+    "&order=created_at.desc" +
+    "&limit=20",
+    { headers }
+  );
+
+  if (!response.ok) {
+    throw new Error("Campaign history loading failed");
+  }
+
+  return await response.json();
+}
 async function sendCampaignMessage(chatId, message, image) {
   let method;
   let payload;
@@ -458,6 +621,131 @@ button:disabled {
       const body = typeof req.body === "string"
         ? Object.fromEntries(new URLSearchParams(req.body))
         : req.body;
+      if (body?.action === "send_campaign") {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+
+  if (!validSession()) {
+    return res.status(401).json({
+      ok: false,
+      error: "Sessiya tugagan. Qayta kiring."
+    });
+  }
+
+  const id = body.campaignId;
+
+  if (typeof id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return res.status(400).json({
+      ok: false,
+      error: "Reklama ID noto‘g‘ri."
+    });
+  }
+
+  let campaign;
+
+  try {
+    campaign = validateCampaign(body);
+  } catch (error) {
+    return res.status(400).json({
+      ok: false,
+      error: error.message
+    });
+  }
+
+  const recipients = await getSubscribers();
+
+  if (!recipients.length) {
+    return res.status(400).json({
+      ok: false,
+      error: "Faol obunachilar mavjud emas."
+    });
+  }
+
+  if (recipients.length > 5) {
+    return res.status(400).json({
+      ok: false,
+      error: "Hozircha maksimum 5 ta obunachiga yuborish mumkin."
+    });
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let created = false;
+
+  try {
+    await createCampaign(
+      id,
+      campaign.message,
+      null,
+      recipients.length
+    );
+
+    created = true;
+
+    const imagePath = await saveCampaignImage(campaign.image);
+
+    if (imagePath) {
+      await updateCampaign(id, {
+        image_url: imagePath
+      });
+    }
+
+    for (const chatId of recipients) {
+      try {
+        if (await canReceiveCampaign(chatId)) {
+          await sendCampaignMessage(
+            chatId,
+            campaign.message,
+            campaign.image
+          );
+
+          sent++;
+        } else {
+          failed++;
+        }
+      } catch {
+        failed++;
+      }
+
+      await updateCampaign(id, {
+        sent_count: sent,
+        failed_count: failed
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+
+    await updateCampaign(id, {
+      status: "completed",
+      sent_count: sent,
+      failed_count: failed,
+      sent_at: new Date().toISOString()
+    });
+
+    return res.status(200).json({
+      ok: true,
+      total: recipients.length,
+      sent,
+      failed
+    });
+
+  } catch {
+    if (created) {
+      try {
+        await updateCampaign(id, {
+          status: "failed",
+          sent_count: sent,
+          failed_count: failed
+        });
+      } catch {}
+    }
+
+    return res.status(500).json({
+      ok: false,
+      error: "Reklama yakunlanmadi yoki avval ro‘yxatga olingan. Qayta yuborishdan oldin tarixni tekshiring."
+    });
+  }
+}
 if (body?.action === "test_campaign") {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
@@ -548,10 +836,11 @@ if (!verifyTelegram(body?.initData)) {
       return res.status(200).send(login());
     }
 
-    const [total, subscribers, active] = await Promise.all([
+    const [total, subscribers, active, campaigns] = await Promise.all([
       count(),
       count("&marketing_consent=eq.true&is_active=eq.true"),
-      count("&is_active=eq.true")
+      count("&is_active=eq.true"),
+getCampaignHistory()
     ]);
 
     return res.status(200).send(page(`
@@ -644,6 +933,9 @@ if (!verifyTelegram(body?.initData)) {
     const counter = document.getElementById("charCount");
     const previewButton = document.getElementById("previewButton");
     const testButton = document.getElementById("testButton");
+    const sendButton = document.getElementById("sendButton");
+let campaignId = crypto.randomUUID();
+let broadcasting = false;
 let sending = false;
     const preview = document.getElementById("campaignPreview");
     const previewText = document.getElementById("previewText");
@@ -651,13 +943,13 @@ let sending = false;
     const error = document.getElementById("campaignError");
 
     let imageUrl = null;
-
     function validate() {
       counter.textContent = message.value.length + " / 1024";
       error.textContent = "";
       preview.hidden = true;
       previewButton.disabled = true;
       testButton.disabled = true;
+      sendButton.disabled = true;
 
       const file = image.files[0];
 
@@ -679,8 +971,88 @@ let sending = false;
 
       previewButton.disabled = false;
       testButton.disabled = sending;
+      sendButton.disabled =
+  broadcasting || sending || ${subscribers} === 0;
       return true;
     }
+    sendButton.addEventListener("click", async () => {
+  if (broadcasting || sending || !validate()) return;
+
+  const confirmed = confirm(
+    "Reklamani faol obunachilarga yuborishni tasdiqlaysizmi?"
+  );
+
+  if (!confirmed) return;
+
+  broadcasting = true;
+  sendButton.disabled = true;
+  testButton.disabled = true;
+  sendButton.textContent = "Yuborilmoqda...";
+
+  try {
+    const payload = {
+      action: "send_campaign",
+      campaignId: campaignId,
+      message: message.value.trim()
+    };
+
+    const file = image.files[0];
+
+    if (file) {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => {
+          resolve(String(reader.result).split(",")[1]);
+        };
+
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      payload.image = {
+        type: file.type,
+        data: data
+      };
+    }
+
+    const response = await fetch("/api/admin", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.ok) {
+      throw new Error(
+        result.error || "Reklama yuborilmadi."
+      );
+    }
+
+    alert(
+      "Reklama yuborish yakunlandi!" +
+      "\\nJami: " + result.total +
+      "\\nYuborildi: " + result.sent +
+      "\\nYuborilmadi: " + result.failed
+    );
+
+    window.location.reload();
+
+  } catch (err) {
+    alert(
+      err.message +
+      " Qayta yuborishdan oldin reklamalar tarixini tekshiring."
+    );
+
+    sendButton.textContent = "Tarixni tekshiring";
+    sendButton.disabled = true;
+    testButton.disabled = true;
+  }
+});
 testButton.addEventListener("click", async () => {
   if (sending || !validate()) return;
 
@@ -776,7 +1148,35 @@ testButton.addEventListener("click", async () => {
 
 <div class="panel">
   <h2>📁 Reklamalar tarixi</h2>
-  <p class="muted">Hozircha reklama yuborilmagan.</p>
+  ${campaigns.length === 0
+  ? '<p class="muted">Hozircha reklama yuborilmagan.</p>'
+  : campaigns.map(c => `
+    <div style="background:#0b1426;padding:18px;
+      border-radius:12px;margin-top:15px;">
+
+      <p style="white-space:pre-wrap;overflow-wrap:anywhere;">${escapeHtml(c.message)}</p>
+
+      <p class="muted">
+        📅 ${new Date(c.created_at).toLocaleString("uz-UZ", {
+          timeZone: "Asia/Tashkent"
+        })}
+      </p>
+
+      <p>👥 Jami: ${c.total_recipients}</p>
+
+      <p style="color:#6ee7a0;">
+        ✅ Yuborildi: ${c.sent_count}
+      </p>
+
+      <p style="color:#ff9292;">
+        ❌ Yuborilmadi: ${c.failed_count}
+      </p>
+
+      <p>📊 Holati: ${escapeHtml(c.status)}</p>
+
+    </div>
+  `).join("")
+}
 </div>
 
       <form method="POST" action="/api/admin">
