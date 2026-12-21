@@ -30,6 +30,10 @@
     .call{display:flex;justify-content:center;align-items:center;gap:9px;text-decoration:none;background:linear-gradient(135deg,var(--gold2),var(--gold));color:var(--navy3);font-weight:800;letter-spacing:.2px;padding:14px 18px;border-radius:16px;margin-top:20px;box-shadow:0 8px 20px #c9a24c40,inset 0 1px 0 #ffffff66;touch-action:manipulation;cursor:pointer}
     .call:active{transform:translateY(1px);filter:brightness(.96)}
     .hero .call{max-width:340px;margin-left:auto;margin-right:auto}
+    .map-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:340px;margin:12px auto 0}
+    .map-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:10px 6px;border:1px solid var(--gold);border-radius:14px;background:#ffffff0d;color:var(--gold2);font-size:13px;font-weight:700;text-decoration:none;touch-action:manipulation}
+    .map-link:active{background:#ffffff20;transform:translateY(1px)}
+    .map-link:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
     /* MENU */
     .wrap{max-width:760px;margin:auto;padding:26px 14px 30px}
     .section-title{font-family:var(--serif);font-size:24px;font-weight:700;margin:0 2px 14px;color:var(--navy);display:flex;align-items:center;gap:12px}
@@ -63,6 +67,10 @@
     <div class="orn" aria-hidden="true"><i></i><b>◆</b><i></i></div>
     <p>Sevimli taomlaringiz bilan tanishing. Menyuni ko‘ring va buyurtma uchun bizga qo‘ng‘iroq qiling.</p>
     <a class="call" data-call href="tel:+998983352118">☎ &nbsp; +998 98 335 21 18</a>
+    <nav class="map-links" aria-label="Restoran manzili">
+      <a class="map-link" data-map href="https://yandex.com/maps/org/qarshi_somsa/15111051234/" target="_blank" rel="noopener noreferrer">📍 Yandex Maps</a>
+      <a class="map-link" data-map href="https://maps.app.goo.gl/R7pvM3mazARiCpud8" target="_blank" rel="noopener noreferrer">📍 Google Maps</a>
+    </nav>
   </header>
 
   <main class="wrap">
@@ -315,6 +323,16 @@ function render(){
 categories.addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;active=b.dataset.cat;render()});
 render();
 if(window.Telegram?.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();Telegram.WebApp.setHeaderColor("#101a45");Telegram.WebApp.setBackgroundColor("#f8f3e6");}
+
+/* Map links: open externally from Telegram Mini App */
+document.querySelectorAll("a[data-map]").forEach(function(a){
+  a.addEventListener("click",function(e){
+    var tg=window.Telegram&&Telegram.WebApp;
+    if(tg&&tg.initData&&typeof tg.openLink==="function"){
+      try{tg.openLink(a.href);e.preventDefault()}catch(_){}
+    }
+  });
+});
 
 /* Call button: Telegram Mini App safe */
 var pageLeft=false;
