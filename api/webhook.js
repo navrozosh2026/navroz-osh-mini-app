@@ -1,6 +1,7 @@
 
 const MENU_URL = "https://navrozoshmarkaziminiapp.vercel.app";
-const LOCATION_URL = "https://maps.app.goo.gl/R7pvM3mazARiCpud8";
+const GOOGLE_MAPS_URL = "https://maps.app.goo.gl/R7pvM3mazARiCpud8";
+const YANDEX_MAPS_URL = "https://yandex.com/maps/org/qarshi_somsa/15111051234/";
 
 async function telegram(method, data) {
   const response = await fetch(
@@ -130,8 +131,12 @@ module.exports = async function handler(req, res) {
               ],
               [
                 {
-                  text: "📍 Manzilimiz",
-                  url: LOCATION_URL
+                  text: "📍 Google Maps",
+                  url: GOOGLE_MAPS_URL
+                },
+                {
+                  text: "📍 Yandex Maps",
+                  url: YANDEX_MAPS_URL
                 }
               ],
               [
