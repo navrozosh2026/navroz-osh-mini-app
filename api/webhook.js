@@ -1,4 +1,6 @@
+
 const MENU_URL = "https://navrozoshmarkaziminiapp.vercel.app";
+const LOCATION_URL = "https://maps.app.goo.gl/R7pvM3mazARiCpud8";
 
 async function telegram(method, data) {
   const response = await fetch(
@@ -83,30 +85,32 @@ module.exports = async function handler(req, res) {
       const command = text.split(/\s+/)[0].split("@")[0];
 
       await saveUser(user);
-if (command === "/admin") {
-  if (String(user.id) !== process.env.ADMIN_TELEGRAM_ID) {
-    return res.status(200).json({ ok: true });
-  }
 
-  await telegram("sendMessage", {
-    chat_id: chatId,
-    text: "🔐 Navro‘z Osh Markazi\n\nAdmin boshqaruv paneliga xush kelibsiz!",
-    reply_markup: {
-      inline_keyboard: [
-        [
-          {
-            text: "📊 Admin panel",
-            web_app: {
-              url: MENU_URL + "/api/admin"
-            }
+      if (command === "/admin") {
+        if (String(user.id) !== process.env.ADMIN_TELEGRAM_ID) {
+          return res.status(200).json({ ok: true });
+        }
+
+        await telegram("sendMessage", {
+          chat_id: chatId,
+          text: "🔐 Navro‘z Osh Markazi\n\nAdmin boshqaruv paneliga xush kelibsiz!",
+          reply_markup: {
+            inline_keyboard: [
+              [
+                {
+                  text: "📊 Admin panel",
+                  web_app: {
+                    url: MENU_URL + "/api/admin"
+                  }
+                }
+              ]
+            ]
           }
-        ]
-      ]
-    }
-  });
+        });
 
-  return res.status(200).json({ ok: true });
-}
+        return res.status(200).json({ ok: true });
+      }
+
       if (command === "/start") {
         await telegram("sendMessage", {
           chat_id: chatId,
@@ -122,6 +126,12 @@ if (command === "/admin") {
                 {
                   text: "🍽 Menyuni ko‘rish",
                   web_app: { url: MENU_URL }
+                }
+              ],
+              [
+                {
+                  text: "📍 Manzilimiz",
+                  url: LOCATION_URL
                 }
               ],
               [
