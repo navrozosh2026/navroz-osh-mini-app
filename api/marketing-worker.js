@@ -120,7 +120,7 @@ async function deactivateUser(chatId) {
   );
 }
 
-async function processJob(job) {
+async function processJob(job, lockToken) {
   const chatId = String(job.telegram_id);
 
   let campaign;
@@ -202,10 +202,26 @@ async function processJob(job) {
   if (result.ok === false &&
       result.error_code === 429) {
 
-    const retry = Math.max(
-      Number(result.parameters?.retry_after) || 60,
-      1
+    const retryValue = Number(
+      result.parameters?.retry_after
     );
+
+    const retry = Number.isFinite(retryValue) &&
+      retryValue > 0
+      ? Math.min(Math.ceil(retryValue), 2147483645) + 2
+      : 62;
+
+    const cooldownSaved = await rpc(
+      "set_marketing_cooldown",
+      {
+        p_token: lockToken,
+        p_retry_seconds: retry
+      }
+    );
+
+    if (cooldownSaved !== true) {
+      throw new Error("Global cooldown not confirmed");
+    }
 
     const status = job.attempts >= 5
       ? "failed"
@@ -215,7 +231,7 @@ async function processJob(job) {
       job,
       status,
       "Telegram rate limit",
-      retry + 2
+      retry
     );
 
     return "rate_limited";
@@ -308,25 +324,23 @@ module.exports = async function handler(req, res) {
         message: "Marketing worker is ready"
       });
     }
-const lockToken = crypto.randomUUID();
 
-const acquired = await rpc(
-  "acquire_marketing_lock",
-  { p_token: lockToken }
-);
+    const lockToken = crypto.randomUUID();
 
-if (acquired !== true) {
-  return res.status(200).json({
-    success: true,
-    busy: true,
-    message: "Worker is already running"
-  });
-}
-
-try {
-    const recovered = await rpc(
-      "recover_marketing_queue"
+    const acquired = await rpc(
+      "acquire_marketing_lock",
+      { p_token: lockToken }
     );
+
+    if (acquired !== true) {
+      return res.status(200).json({
+        success: true,
+        busy: true,
+        message: "Worker is running or cooling down"
+      });
+    }
+
+    let recovered;
 
     const results = {
       sent: 0,
@@ -337,25 +351,49 @@ try {
       rate_limited: 0
     };
 
-    const started = Date.now();
-
-    for (let i = 0; i < 5; i++) {
-      if (Date.now() - started > 10000) break;
-
-      const jobs = await rpc(
-        "claim_marketing_queue",
-        { batch_size: 1 }
+    try {
+      recovered = await rpc(
+        "recover_marketing_queue"
       );
 
-      if (!jobs.length) break;
+      const started = Date.now();
 
-      const status = await processJob(jobs[0]);
+      for (let i = 0; i < 5; i++) {
+        if (Date.now() - started > 10000) break;
 
-      results[status]++;
+        const jobs = await rpc(
+          "claim_marketing_queue",
+          { batch_size: 1 }
+        );
 
-      if (status === "rate_limited") break;
+        if (!jobs.length) break;
 
-      await sleep(350);
+        const status = await processJob(
+          jobs[0],
+          lockToken
+        );
+
+        results[status]++;
+
+        if (status === "rate_limited") break;
+
+        await sleep(350);
+      }
+
+    } finally {
+      try {
+        const released = await rpc(
+          "release_marketing_lock",
+          { p_token: lockToken }
+        );
+
+        if (released !== true) {
+          console.error("Worker lock release not confirmed");
+        }
+
+      } catch {
+        console.error("Worker lock release failed");
+      }
     }
 
     return res.status(200).json({
@@ -363,17 +401,6 @@ try {
       recovered,
       results
     });
-
-      } finally {
-      try {
-        await rpc(
-          "release_marketing_lock",
-          { p_token: lockToken }
-        );
-      } catch {
-        console.error("Worker lock release failed");
-      }
-    }
 
   } catch {
     return res.status(500).json({
