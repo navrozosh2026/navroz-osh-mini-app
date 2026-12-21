@@ -131,12 +131,12 @@ module.exports = async function handler(req, res) {
               ],
               [
                 {
-                  text: "📍 Google Maps",
-                  url: GOOGLE_MAPS_URL
-                },
-                {
                   text: "📍 Yandex Maps",
                   url: YANDEX_MAPS_URL
+                },
+                {
+                  text: "📍 Google Maps",
+                  url: GOOGLE_MAPS_URL
                 }
               ],
               [
