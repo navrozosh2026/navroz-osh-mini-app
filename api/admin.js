@@ -410,6 +410,18 @@ res.setHeader("Content-Security-Policy",
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+  async function getMarketingStatistics() {
+    try {
+      const response = await fetch(url + "/rest/v1/rpc/get_marketing_statistics", {
+        method: "POST", headers, body: "{}", signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Statistics unavailable");
+      const data = await response.json();
+      const fields = ["total", "sent", "failed", "skipped", "pending", "processing", "uncertain", "legacy_failed"];
+      if (!data || !fields.every(k => Number.isSafeInteger(data[k]) && data[k] >= 0)) throw new Error("Invalid statistics");
+      return data;
+    } catch { return null; }
+  }
   async function getCampaignHistory() {
   const response = await fetch(
     url + "/rest/v1/marketing_campaigns" +
@@ -565,6 +577,10 @@ button:disabled {
   color: #ffffff;
 }
 
+.stats-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat-tile {background:#0b1426;border:1px solid #30405a;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.stat-tile p {margin:0 0 8px;color:#aab7cc;font-size:14px}
+.stat-tile .number {font-size:30px}
 #charCount {
   text-align: right;
   font-size: 13px;
@@ -902,11 +918,12 @@ if (!verifyTelegram(body?.initData)) {
       return res.status(200).send(login());
     }
 
-    const [total, subscribers, active, campaigns] = await Promise.all([
+    const [total, subscribers, active, campaigns, statistics] = await Promise.all([
       count(),
       count("&marketing_consent=eq.true&is_active=eq.true"),
       count("&is_active=eq.true"),
-getCampaignHistory()
+getCampaignHistory(),
+      getMarketingStatistics()
     ]);
 
     return res.status(200).send(page(`
@@ -1062,6 +1079,30 @@ getCampaignHistory()
         </div>
       </div>
 
+      <div class="panel">
+  <h2>📊 Xabarlar statistikasi</h2>
+  <p class="muted">Barcha kampaniyalar bo‘yicha, sahifa ochilgan paytdagi natijalar.</p>
+  ${statistics ? `<div class="stats-grid">
+    ${[
+      ["Jami", "total", "#e5bd72"],
+      ["Yuborildi", "sent", "#6ee7a0"],
+      ["Yuborilmadi", "failed", "#ff9292"],
+      ["O‘tkazib yuborildi", "skipped", "#aab7cc"],
+      ["Navbatda", "pending", "#e5bd72"],
+      ["Yuborilmoqda", "processing", "#e5bd72"],
+      ["Tasdiqlanmadi", "uncertain", "#ffb978"],
+      ["Eski kampaniyalardagi xatolar", "legacy_failed", "#ff9292"]
+    ].map(([label, field, color]) => `<div class="stat-tile"><p>${label}</p><div class="number" style="color:${color}">${statistics[field]}</div></div>`).join("")}
+  </div>` : '<p class="error">Statistika vaqtincha mavjud emas. Keyinroq yangilang.</p>'}
+  <p class="muted">Sinov xabarlari (faqat o‘zingizga yuborilgan) bu hisobga kirmaydi.</p>
+  <button type="button" id="refreshStatsButton">🔄 Statistikani yangilash</button>
+  <script nonce="${scriptNonce}">
+    document.getElementById("refreshStatsButton").addEventListener("click", () => {
+      const draft = document.getElementById("campaignMessage")?.value || document.getElementById("campaignImage")?.files.length;
+      if (!draft || confirm("Sahifa yangilansa, yozilayotgan reklama saqlanmaydi. Davom etasizmi?")) window.location.reload();
+    });
+  </script>
+</div>
       <div class="panel">
   <h2>📢 Yangiliklar va aksiyalar</h2>
 
@@ -1226,7 +1267,7 @@ let sending = false;
     alert(
       "Reklama navbatga qo‘shildi!" +
       "\\nNavbatdagi obunachilar: " + result.queued +
-      "\\nYuborish uchun Marketing tizimidagi Worker tugmasini bosing."
+      "\\nXabarlar avtomatik yuboriladi. Natijani tarixdan tekshiring."
     );
 
     window.location.reload();
@@ -1359,7 +1400,7 @@ testButton.addEventListener("click", async () => {
       </p>
 
       <p style="color:#ff9292;">
-        ❌ Yuborilmadi: ${c.failed_count}
+        ⚠️ Yuborilmagan / o‘tkazilgan / tasdiqlanmagan: ${c.failed_count}
       </p>
 
       <p>📊 Holati: ${escapeHtml(c.status)}</p>
